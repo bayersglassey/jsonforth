@@ -2,6 +2,7 @@
 import json
 from decimal import Decimal
 from datetime import datetime
+from stdlib import lib as stdlib
 
 
 # TODO: Figure out good syntax for '->' which makes scoping non-dynamic.
@@ -16,6 +17,15 @@ from datetime import datetime
 # state.stack is mutable.
 
 
+class Frame:
+    """
+    A stack frame of the interpreter.
+    """
+
+    def __init__(self, code=None):
+        self.code = code or []
+        self.vars = {}
+
 class State:
     """
     A state of the interpreter.
@@ -26,12 +36,18 @@ class State:
     """
 
     def __init__(self, code=None, logging=True):
-        self.code = code or []
         self.stack = []
-        self.vars = {}
-        self.retstack = []
-        self.depth = 0
+        self.framestack = [Frame(code)]
         self.logging = logging
+        self.depth = 0
+
+    @property
+    def code(self):
+        return self.framestack[-1].code
+
+    @property
+    def vars(self):
+        return self.framestack[-1].vars
 
     def __str__(self):
         return str(self.stack)
@@ -39,25 +55,40 @@ class State:
     def prettyprint(self):
         tabs = ""
         tabs2 = tabs + "  "
-        retstack_msg = ""
-        for retstate in self.retstack:
-            retstack_msg += tabs2 + "code: {}\n".format(retstate[0])
-            retstack_msg += tabs2 + "vars: {}\n".format(retstate[1])
+        framestack_msg = ""
+        for frame in self.framestack:
+            framestack_msg += tabs2 + "code: {}\n".format(frame.code)
+            framestack_msg += tabs2 + "vars: {}\n".format(frame.vars)
         return (
-            tabs + "code: {}\n".format(self.code) +
             tabs + "stack: {}\n".format(self.stack) +
-            tabs + "vars: {}\n".format(self.vars) +
-            tabs + "retstack:\n" +
-            retstack_msg
+            tabs + "framestack:\n" +
+            framestack_msg
         )
 
     def __repr__(self):
         return self.prettyprint()
 
+    def call(self, f):
+        self.framestack.append(Frame(f.copy()))
+        self.depth += 1
+
+    def getvar(self, key):
+        for frame in reversed(self.framestack):
+            try:
+                value = frame.vars[key]
+                break
+            except KeyError:
+                pass
+        else:
+            try:
+                value = stdlib[key]
+            except KeyError:
+                raise
+        return value
+
     def log(self, x):
         if self.logging:
             print("  " * self.depth + str(x))
-
 
 
 
@@ -67,6 +98,20 @@ def run(*x, **kwargs):
 
 def run_code(x, **kwargs):
     return eval_state(State(x, **kwargs))
+
+def repl():
+    state = State()
+    loop = True
+    print("  Welcome to JSONFORTH! Enter \"bye\" to end session, or enter valid JSON.")
+    while loop:
+        cmd = input("JSONFORTH> ")
+        if cmd == "bye":
+            loop = False
+        else:
+            cmd_json = json.loads(cmd)
+            state.framestack[0].code = cmd_json
+            state = eval_state(state)
+            print(state)
 
 
 class Op:
@@ -93,20 +138,12 @@ def test():
     return eval_state(state0)
 
 
-
-# INTERPRETER:
-
 def isname(x):
     return (
         (x[0] == "_" or x[0].isalpha()) and
         all([c == "_" or c.isalnum() for c in x[1:]])
     )
 
-def call(f, state):
-    state.retstack.append((state.code, state.vars))
-    state.code = f.copy()
-    state.depth += 1
-    return state
 
 def eval_state(state):
     while len(state.code) > 0:
@@ -136,14 +173,26 @@ def eval_state(state):
                 pass
             elif item == ".s":
                 # ".s"
-                state.log("STACK: {}".format(state.stack))
-            elif item == "=":
+                state.log("-STACK: {}".format(state.stack))
+                state.log("-VARS: {}".format(state.vars))
+            elif item == "=" or item == ":":
                 # "="
+                # ":"
                 keys = state.code.pop(0)
-                nkeys = len(keys)
-                values = state.stack[-nkeys:]
-                state.stack = state.stack[:-nkeys]
-                for key, value in zip(keys, values):
+                if isinstance(keys, list):
+                    nkeys = len(keys)
+                    assert(len(state.stack) >= nkeys)
+                    values = state.stack[-nkeys:]
+                    state.stack = state.stack[:-nkeys]
+                    items = zip(keys, values)
+                elif isinstance(keys, dict):
+                    items = keys.items()
+                else:
+                    raise ValueError
+                vars = state.vars
+                if item == ":":
+                    vars = state.framestack[0].vars
+                for key, value in items:
                     state.vars[key] = value
                     state.log("{} = {}".format(key, value))
             elif item == "?":
@@ -153,26 +202,60 @@ def eval_state(state):
                 a = state.stack.pop()
                 assert(isinstance(f, bool))
                 if f:
-                    state = call(a, state)
+                    state.call(a)
                 else:
-                    state = call(b, state)
+                    state.call(b)
+            elif item == "@isnil":
+                # "@isnil"
+                xs = state.stack.pop()
+                assert(isinstance(xs, list))
+                state.stack.append(len(xs)==0)
+            elif item == "@notnil":
+                # "@notnil"
+                xs = state.stack.pop()
+                assert(isinstance(xs, list))
+                state.stack.append(len(xs)>0)
+            elif item == "@head":
+                # "@head"
+                xs = state.stack.pop()
+                assert(isinstance(xs, list))
+                assert(len(xs)>0)
+                head = xs[0]
+                state.stack.append(head)
+            elif item == "@tail":
+                # "@tail"
+                xs = state.stack.pop()
+                assert(isinstance(xs, list))
+                assert(len(xs)>0)
+                tail = xs[1:]
+                state.stack.append(tail)
+            elif item == "@cons":
+                # "@cons"
+                tail = state.stack.pop()
+                head = state.stack.pop()
+                assert(isinstance(tail, list))
+                state.stack.append([head] + tail)
             elif item == "@":
                 # "@"
                 f = state.stack.pop()
-                state = call(f, state)
+                state.call(f)
             elif item == "@@":
                 # "@@"
                 f = state.stack.pop()
                 state.stack.append(f)
-                state = call(f, state)
+                state.call(f)
+            elif item[:2] == "@@":
+                # "@@x"
+                f = state.getvar(item)
+                state.stack.append(f)
+                state.call(f)
             elif item[:1] == "@":
                 # "@x"
-                # WE WANT TO UPDATE THIS TO USE MODULES ETC
-                f = state.vars[item]
-                state = call(f, state)
+                f = state.getvar(item)
+                state.call(f)
             elif isname(item):
                 # "x"
-                x = state.vars[item]
+                x = state.getvar(item)
                 state.stack.append(x)
                 state.log("{}".format(x))
             elif item == "[]":
@@ -190,14 +273,14 @@ def eval_state(state):
             elif item[0] == ".":
                 # ".x"
                 obj = state.stack.pop()
-                f = obj[item]
-                state = call(f, state)
+                x = obj[item]
+                state.stack.append(x)
             elif item[0] == "..":
                 # "..x"
                 obj = state.stack.pop()
                 state.stack.append(obj)
                 f = obj[item]
-                state = call(f, state)
+                state.call(f)
             else:
                 # "+"
                 op = ops[item]
@@ -205,8 +288,8 @@ def eval_state(state):
                 state.log("{}".format(state.stack[-1]))
         else:
             raise ValueError("Type {} of value {} not supported".format(type(item), item))
-        while len(state.code) == 0 and len(state.retstack) > 0:
-            state.code, state.vars = state.retstack.pop()
+        while len(state.code) == 0 and len(state.framestack) > 1:
+            state.framestack.pop()
             state.depth -= 1
             state.log("RET: {}".format(state.code))
     return state
@@ -245,6 +328,8 @@ def mk_binop(op_name):
 def mk_trinop(op_name):
     return mk_n_op(op_name, 3)
 
+@mk_unop('--')
+def op_not(x): return -x
 @mk_unop('!')
 def op_not(x): return not x
 @mk_binop('==')
