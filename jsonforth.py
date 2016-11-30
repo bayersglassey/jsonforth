@@ -235,8 +235,14 @@ def eval_state(state):
                 if item == ":=":
                     vars = state.framestack[0].vars
                 for key, value in items:
-                    state.vars[key] = value
-                    state.log("{} = {}".format(key, value))
+                    if key[0] == ".":
+                        # "= .x"
+                        obj = state.stack.pop()
+                        obj[key] = value
+                        state.stack.append(obj)
+                    else:
+                        state.vars[key] = value
+                        state.log("{} = {}".format(key, value))
             elif item == "?":
                 # "?"
                 f = state.stack.pop()
@@ -338,8 +344,13 @@ def eval_state(state):
                 state.call(f)
             else:
                 # "+"
-                op = ops[item]
-                state = op.body(state)
+                assert(len(state.stack) > 0)
+                obj = state.stack[-1]
+                if isinstance(obj, dict):
+                    state.call(obj[item])
+                else:
+                    op = ops[item]
+                    state = op.body(state)
                 state.log("{}".format(state.stack[-1]))
         else:
             raise ValueError("Type {} of value {} not supported".format(type(item), item))
