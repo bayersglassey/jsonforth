@@ -35,4 +35,16 @@ lib = {
         ['=', ['x', 'As'], [], ['x', 'As', '@head', '@', 'x', 'As', '@tail', '@cleave'], 'As', '@isnil', '?'],
     '@@cleave':
         ['=', ['x', 'As', 'cleave'], [], ['x', 'As', '@head', '@', 'x', 'As', '@tail', 'cleave', '@@'], 'As', '@isnil', '?'],
+
+    '@rec':
+        ['=', ['xs', 'A'], [], ['xs', '@head', 'A', '@', 'xs', '@tail', 'A', '@fold'], 'xs', '@isnil', '?'],
+    '@fold':
+        ['=', ['x', 'xs', 'A'], ['x'], ['x', 'xs', '@head', 'A', '@', 'xs', '@tail', 'A', '@fold'], 'xs', '@isnil', '?'],
+    '@fold':
+        ['=', ['xs', 'A'], [], ['xs', '@head', 'A', '@', 'xs', '@tail', 'A', '@fold'], 'xs', '@isnil', '?'],
+    '@map':
+        ['=', ['xs', 'A'], [[]], ['xs', '@head', 'A', '@', 'xs', '@tail', 'A', '@map', '@cons'], 'xs', '@isnil', '?'],
+
+    '@cleave':
+        ['=', ['x', 'As'], [], ['x', 'As', '@head', '@', 'x', 'As', '@tail', '@cleave'], 'As', '@isnil', '?'],
 }

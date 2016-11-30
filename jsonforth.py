@@ -198,6 +198,16 @@ def eval_state(state):
             elif item == "?":
                 # "?"
                 f = state.stack.pop()
+                y = state.stack.pop()
+                x = state.stack.pop()
+                assert(isinstance(f, bool))
+                if f:
+                    state.stack.append(x)
+                else:
+                    state.stack.append(y)
+            elif item == "??":
+                # "??"
+                f = state.stack.pop()
                 b = state.stack.pop()
                 a = state.stack.pop()
                 assert(isinstance(f, bool))
