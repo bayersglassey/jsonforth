@@ -1,20 +1,9 @@
 
 import json
+import re
 from decimal import Decimal
 from datetime import datetime
 from stdlib import lib as stdlib
-
-
-# TODO: Figure out good syntax for '->' which makes scoping non-dynamic.
-# POSSIBLY: '=', [ ... ]
-
-# TODO: Make sure everything's pure. (No mutating stuff other than the state.)
-
-
-# state.code is mutable.
-# Therefore call() should be the interface to it, and should only set it to copies.
-
-# state.stack is mutable.
 
 
 class Frame:
@@ -108,10 +97,40 @@ def repl():
         if cmd == "bye":
             loop = False
         else:
-            cmd_json = json.loads(cmd)
+            cmd_json = parse(cmd)
             state.framestack[0].code = cmd_json
             state = eval_state(state)
             print(state)
+
+def is_string_literal(tok):
+    return len(tok) >=2 and tok[0] in ["'", "\""] and tok[-1] == tok[0]
+
+def get_tok(s, depth=0):
+    tok = s.pop(0)[0]
+    return tok
+
+def parse(s):
+    s = re.findall(r"(([\'\"]).*?\2|\S+|\s+)", s)
+    token_stack = [[]]
+    while len(s) > 0:
+        tok = get_tok(s)
+        if not tok.isspace():
+            print(": {}".format(tok))
+            if tok == "[":
+                token_stack.append([])
+            elif tok == "]":
+                new_tok = token_stack.pop()
+                token_stack[-1].append(new_tok)
+            elif is_string_literal(tok):
+                token_stack[-1].append("$"+tok[1:-1])
+            elif tok.isdigit() or tok[0] == "-" and tok[1:].isdigit():
+                token_stack[-1].append(int(tok))
+            elif tok == "#":
+                while "\n" not in tok and len(s) > 0:
+                    tok = get_tok(s)
+            else:
+                token_stack[-1].append(tok)
+    return token_stack[-1]
 
 
 class Op:

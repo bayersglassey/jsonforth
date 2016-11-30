@@ -1,4 +1,27 @@
 
+"""
+Let's write a parser!
+And use it in the REPL!
+
+:= {
+    @dup : [= [x] x x]
+    @drop : [= [x]]
+    @swap : [= [x y] y x]
+    @over : [= [x y] x y x]
+    @cleave : [
+        = [x fs]
+
+        []
+        [
+            x fs @head @
+            x fs @tail @cleave
+        ]
+        fs @isnil ??
+    ]
+}
+
+"""
+
 lib = {
     '@dup':
         ['=', ['x'], 'x', 'x'],
@@ -53,27 +76,4 @@ lib = {
         ],
         'fs', '@isnil', '??'
     ],
-
-    """
-    Let's write a parser!
-    And use it in the REPL!
-
-    := {
-        @dup : [= [x] x x]
-        @drop : [= [x]]
-        @swap : [= [x y] y x]
-        @over : [= [x y] x y x]
-        @cleave : [
-            = [x fs]
-
-            []
-            [
-                x fs @head @
-                x fs @tail @cleave
-            ]
-            fs @isnil ??
-        ]
-    }
-
-    """
 }
