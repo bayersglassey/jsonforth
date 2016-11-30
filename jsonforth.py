@@ -103,6 +103,7 @@ def repl():
             print(state)
 
 def is_string_literal(tok):
+    # DETECTING STRING LITERALS WITH REGEXES? GOOD IDEA
     return len(tok) >=2 and tok[0] in ["'", "\""] and tok[-1] == tok[0]
 
 def get_tok(s, depth=0):
@@ -110,27 +111,45 @@ def get_tok(s, depth=0):
     return tok
 
 def parse(s):
+    # TOKENIZER IMPLEMENTED WITH SINGLE REGEX! HIGH FIVES ALL ROUND
     s = re.findall(r"(([\'\"]).*?\2|\S+|\s+)", s)
-    token_stack = [[]]
+    token_stack = [(list, [])]
     while len(s) > 0:
         tok = get_tok(s)
         if not tok.isspace():
+            new_toks = token_stack[-1][1]
             print(": {}".format(tok))
             if tok == "[":
-                token_stack.append([])
+                token_stack.append((list, []))
             elif tok == "]":
-                new_tok = token_stack.pop()
-                token_stack[-1].append(new_tok)
+                T, new_tok = token_stack.pop()
+                new_toks = token_stack[-1][1]
+                assert(T == list)
+                new_toks.append(new_tok)
+            elif tok == "{":
+                token_stack.append((dict, []))
+            elif tok == "}":
+                T, pairs = token_stack.pop()
+                new_toks = token_stack[-1][1]
+                assert(T == dict)
+                new_tok = {}
+                while len(pairs) > 0:
+                    key = pairs.pop(0)
+                    value = pairs.pop(0)
+                    new_tok[key] = value
+                new_toks.append(new_tok)
             elif is_string_literal(tok):
-                token_stack[-1].append("$"+tok[1:-1])
+                new_toks.append("$"+tok[1:-1])
             elif tok.isdigit() or tok[0] == "-" and tok[1:].isdigit():
-                token_stack[-1].append(int(tok))
+                new_toks.append(int(tok))
+            elif tok == ":":
+                pass
             elif tok == "#":
                 while "\n" not in tok and len(s) > 0:
                     tok = get_tok(s)
             else:
-                token_stack[-1].append(tok)
-    return token_stack[-1]
+                new_toks.append(tok)
+    return token_stack[-1][1]
 
 
 class Op:
@@ -206,6 +225,10 @@ def eval_state(state):
                     items = zip(keys, values)
                 elif isinstance(keys, dict):
                     items = keys.items()
+                elif isinstance(keys, str):
+                    key = keys
+                    value = state.stack.pop()
+                    items = [(key, value)]
                 else:
                     raise ValueError
                 vars = state.vars
