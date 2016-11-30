@@ -26,25 +26,54 @@ lib = {
         ['=', ['x', 'y'], 'x', 'y', 'x', 'y'],
 
     '@dip':
-        ['=', ['x', 'A'], 'A', '@', 'x'],
+        ['=', ['x', 'f'], 'f', '@', 'x'],
     '@keep':
-        ['=', ['x', 'A'], 'x', 'A', '@', 'x'],
+        ['=', ['x', 'f'], 'x', 'f', '@', 'x'],
     '@bi':
-        ['=', ['x', 'A', 'B'], 'x', 'A', '@', 'x', 'B', '@'],
+        ['=', ['x', 'f', 'g'], 'x', 'f', '@', 'x', 'g', '@'],
     '@cleave':
-        ['=', ['x', 'As'], [], ['x', 'As', '@head', '@', 'x', 'As', '@tail', '@cleave'], 'As', '@isnil', '?'],
+        ['=', ['x', 'fs'], [], ['x', 'fs', '@head', '@', 'x', 'fs', '@tail', '@cleave'], 'fs', '@isnil', '??'],
     '@@cleave':
-        ['=', ['x', 'As', 'cleave'], [], ['x', 'As', '@head', '@', 'x', 'As', '@tail', 'cleave', '@@'], 'As', '@isnil', '?'],
+        ['=', ['x', 'fs', 'cleave'], [], ['x', 'fs', '@head', '@', 'x', 'fs', '@tail', 'cleave', '@@'], 'fs', '@isnil', '??'],
 
-    '@rec':
-        ['=', ['xs', 'A'], [], ['xs', '@head', 'A', '@', 'xs', '@tail', 'A', '@fold'], 'xs', '@isnil', '?'],
     '@fold':
-        ['=', ['x', 'xs', 'A'], ['x'], ['x', 'xs', '@head', 'A', '@', 'xs', '@tail', 'A', '@fold'], 'xs', '@isnil', '?'],
+        ['=', ['x', 'xs', 'f'], ['x'], ['x', 'xs', '@head', 'f', '@', 'xs', '@tail', 'f', '@fold'], 'xs', '@isnil', '??'],
     '@fold':
-        ['=', ['xs', 'A'], [], ['xs', '@head', 'A', '@', 'xs', '@tail', 'A', '@fold'], 'xs', '@isnil', '?'],
+        ['=', ['xs', 'f'], [], ['xs', '@head', 'f', '@', 'xs', '@tail', 'f', '@fold'], 'xs', '@isnil', '??'],
     '@map':
-        ['=', ['xs', 'A'], [[]], ['xs', '@head', 'A', '@', 'xs', '@tail', 'A', '@map', '@cons'], 'xs', '@isnil', '?'],
+        ['=', ['xs', 'f'], [[]], ['xs', '@head', 'f', '@', 'xs', '@tail', 'f', '@map', '@cons'], 'xs', '@isnil', '??'],
 
-    '@cleave':
-        ['=', ['x', 'As'], [], ['x', 'As', '@head', '@', 'x', 'As', '@tail', '@cleave'], 'As', '@isnil', '?'],
+    '@cleave': [
+        '=', ['x', 'fs'],
+
+        [],
+        [
+            'x', 'fs', '@head', '@',
+            'x', 'fs', '@tail', '@cleave'
+        ],
+        'fs', '@isnil', '??'
+    ],
+
+    """
+    Let's write a parser!
+    And use it in the REPL!
+
+    := {
+        @dup : [= [x] x x]
+        @drop : [= [x]]
+        @swap : [= [x y] y x]
+        @over : [= [x y] x y x]
+        @cleave : [
+            = [x fs]
+
+            []
+            [
+                x fs @head @
+                x fs @tail @cleave
+            ]
+            fs @isnil ??
+        ]
+    }
+
+    """
 }

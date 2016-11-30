@@ -175,9 +175,9 @@ def eval_state(state):
                 # ".s"
                 state.log("-STACK: {}".format(state.stack))
                 state.log("-VARS: {}".format(state.vars))
-            elif item == "=" or item == ":":
+            elif item == "=" or item == ":=":
                 # "="
-                # ":"
+                # ":="
                 keys = state.code.pop(0)
                 if isinstance(keys, list):
                     nkeys = len(keys)
@@ -190,7 +190,7 @@ def eval_state(state):
                 else:
                     raise ValueError
                 vars = state.vars
-                if item == ":":
+                if item == ":=":
                     vars = state.framestack[0].vars
                 for key, value in items:
                     state.vars[key] = value
@@ -215,6 +215,9 @@ def eval_state(state):
                     state.call(a)
                 else:
                     state.call(b)
+            elif item[0] == "$":
+                # "$x"
+                state.stack.append(item[1:])
             elif item == "@isnil":
                 # "@isnil"
                 xs = state.stack.pop()
