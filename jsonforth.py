@@ -5,7 +5,16 @@ from datetime import datetime
 
 
 # TODO: Figure out good syntax for '->' which makes scoping non-dynamic.
+# POSSIBLY: '=', [ ... ]
+
 # TODO: Make sure everything's pure. (No mutating stuff other than the state.)
+
+
+# state.code is mutable.
+# Therefore call() should be the interface to it, and should only set it to copies.
+
+# state.stack is mutable.
+
 
 class State:
     """
@@ -16,11 +25,13 @@ class State:
     which can be easily converted back to a string as needed.
     """
 
-    def __init__(self, code=None):
+    def __init__(self, code=None, logging=True):
         self.code = code or []
         self.stack = []
         self.vars = {}
         self.retstack = []
+        self.depth = 0
+        self.logging = logging
 
     def __str__(self):
         return str(self.stack)
@@ -43,9 +54,19 @@ class State:
     def __repr__(self):
         return self.prettyprint()
 
+    def log(self, x):
+        if self.logging:
+            print("  " * self.depth + str(x))
 
-def run(x):
-    return eval_state(State(x))
+
+
+
+def run(*x, **kwargs):
+    x = list(x)
+    return eval_state(State(x, **kwargs))
+
+def run_code(x, **kwargs):
+    return eval_state(State(x, **kwargs))
 
 
 class Op:
@@ -73,51 +94,24 @@ def test():
 
 
 
-
 # INTERPRETER:
 
-def expand_vars(obj, state, bound_vars=None):
-
-    # DOESN'T WORK WITH CURRENT DESIGN OF '->' !!!!
-
-    if bound_vars is None:
-        bound_vars = set()
-    if isinstance(obj, list):
-        new_obj = []
-        for item in obj:
-            new_obj.append(expand_vars(item, state, bound_vars))
-        return new_obj
-    elif isinstance(obj, dict):
-        new_obj = {}
-        for key, item in obj:
-            new_obj[key] = expand_vars(item, state, bound_vars)
-        return new_obj
-    elif isinstance(obj, str) and (obj[0] == "_" or obj[0].isalpha()):
-        if obj[-1] == "=":
-            # NOT A THING ANYMORE.
-            # "x="
-            bound_vars.add(obj[:-1])
-            return obj
-        else:
-            # "x"
-            if obj not in bound_vars:
-                return state.vars[obj]
-            else:
-                return obj
-    else:
-        return obj
-
-def is_name(x):
-    return x == "_" or x.isalpha()
+def isname(x):
+    return (
+        (x[0] == "_" or x[0].isalpha()) and
+        all([c == "_" or c.isalnum() for c in x[1:]])
+    )
 
 def call(f, state):
     state.retstack.append((state.code, state.vars))
-    state.code = f
+    state.code = f.copy()
+    state.depth += 1
+    return state
 
 def eval_state(state):
     while len(state.code) > 0:
         item = state.code.pop(0)
-        print(state.tabs() + ": {} ".format(item))
+        state.log("EVAL: {} ".format(item))
         if item is None:
             # null
             state.stack.append(item)
@@ -140,56 +134,47 @@ def eval_state(state):
             if item[0] == "#":
                 # "#"
                 pass
-            elif item == ">>":
-                # ">>"
-                f = state.stack.pop()
-                state.stack.append(f.pop())
-            elif item == "<<":
-                # "<<"
-                x = state.stack.pop()
-                f = state.stack.pop().copy()
-                f.append(x)
-                state.stack.append(f)
+            elif item == ".s":
+                # ".s"
+                state.log("STACK: {}".format(state.stack))
             elif item == "=":
                 # "="
-                f = state.stack.pop()
-                if isinstance(f, list):
-                    state.stack += f
-                else:
-                    raise ValueError()
-            elif item[:1] == "@":
-                if is_name(item[1:]):
-                    # "@x"
-                    f = state.vars[item]
-                else:
-                    # "@"
-                    f = state.stack.pop()
-                state = call(f, state)
-            elif item[:2] == "@@":
-                if is_name(item[2:]):
-                    # "@@x"
-                    f = state.vars[item]
-                else:
-                    # "@@"
-                    f = state.stack.pop()
-                state.stack.append(f)
-                state = call(f, state)
-            elif item == "%":
-                # "%"
-                obj = state.stack.pop()
-                obj = expand_vars(obj, state)
-                state.stack.append(obj)
-            elif item == "->":
-                # "->"
-                keys = state.stack.pop()
+                keys = state.code.pop(0)
                 nkeys = len(keys)
-                values = state.stack[:nkeys]
-                state.stack = state.stack[nkeys:]
+                values = state.stack[-nkeys:]
+                state.stack = state.stack[:-nkeys]
                 for key, value in zip(keys, values):
                     state.vars[key] = value
-            elif item[0] == "_" or item[0].isalpha():
+                    state.log("{} = {}".format(key, value))
+            elif item == "?":
+                # "?"
+                f = state.stack.pop()
+                b = state.stack.pop()
+                a = state.stack.pop()
+                assert(isinstance(f, bool))
+                if f:
+                    state = call(a, state)
+                else:
+                    state = call(b, state)
+            elif item == "@":
+                # "@"
+                f = state.stack.pop()
+                state = call(f, state)
+            elif item == "@@":
+                # "@@"
+                f = state.stack.pop()
+                state.stack.append(f)
+                state = call(f, state)
+            elif item[:1] == "@":
+                # "@x"
+                # WE WANT TO UPDATE THIS TO USE MODULES ETC
+                f = state.vars[item]
+                state = call(f, state)
+            elif isname(item):
                 # "x"
-                state.stack.append(state.vars[item])
+                x = state.vars[item]
+                state.stack.append(x)
+                state.log("{}".format(x))
             elif item == "[]":
                 # "[]"
                 x = state.stack.pop()
@@ -217,11 +202,13 @@ def eval_state(state):
                 # "+"
                 op = ops[item]
                 state = op.body(state)
+                state.log("{}".format(state.stack[-1]))
         else:
             raise ValueError("Type {} of value {} not supported".format(type(item), item))
-        if len(state.code) == 0 and len(state.retstack) > 0:
+        while len(state.code) == 0 and len(state.retstack) > 0:
             state.code, state.vars = state.retstack.pop()
-            print("  RET: {}".format(state.code))
+            state.depth -= 1
+            state.log("RET: {}".format(state.code))
     return state
 
 
@@ -290,9 +277,6 @@ def op_mul(x, y): return x*y
 def op_div(x, y): return x/y
 @mk_binop('++')
 def op_add(x, y): return x+y
-@mk_trinop('?')
-def op_div(x, y, z): return x if z else y
-
 
 
 
