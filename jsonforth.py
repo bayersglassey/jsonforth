@@ -3,8 +3,8 @@ import json
 import re
 from decimal import Decimal
 from datetime import datetime
+from parser import parse, isname
 from stdlib import lib as stdlib
-
 
 class Frame:
     """
@@ -13,7 +13,7 @@ class Frame:
 
     def __init__(self, code=None):
         self.code = code or []
-        self.vars = {}
+        self.vars = []
 
 class State:
     """
@@ -26,6 +26,7 @@ class State:
 
     def __init__(self, code=None, logging=True):
         self.stack = []
+        self.vars = {}
         self.framestack = [Frame(code)]
         self.logging = logging
         self.depth = 0
@@ -33,10 +34,6 @@ class State:
     @property
     def code(self):
         return self.framestack[-1].code
-
-    @property
-    def vars(self):
-        return self.framestack[-1].vars
 
     def __str__(self):
         return str(self.stack)
@@ -58,22 +55,45 @@ class State:
         return self.prettyprint()
 
     def call(self, f):
-        self.framestack.append(Frame(f.copy()))
+        caller = f.copy()
+        frame = Frame(caller)
+        if len(self.framestack[-1].code) == 0:
+            self.ret()
+            self.log("TAILCALL")
+        self.framestack.append(frame)
         self.depth += 1
 
+    def ret(self):
+        for key in self.framestack[-1].vars:
+            self.vars[key].pop()
+            if len(self.vars[key]) == 0:
+                del self.vars[key]
+        self.framestack.pop()
+        self.log("RET".format())
+        self.log("stack = {}".format(self.stack))
+        self.depth -= 1
+
+    def stack_push(self, val):
+        self.stack.append(val)
+
+    def stack_pop(self):
+        return self.stack.pop()
+
     def getvar(self, key):
-        for frame in reversed(self.framestack):
-            try:
-                value = frame.vars[key]
-                break
-            except KeyError:
-                pass
+        if key in self.vars:
+            return self.vars[key][-1]
+        elif key in stdlib:
+            return stdlib[key]
         else:
-            try:
-                value = stdlib[key]
-            except KeyError:
-                raise
-        return value
+            raise NameError
+
+    def setvar(self, key, value):
+        if key in self.framestack[-1].vars:
+            self.vars[key][-1] = value
+        else:
+            self.framestack[-1].vars.append(key)
+            self.vars.setdefault(key, [])
+            self.vars[key].append(value)
 
     def log(self, x):
         if self.logging:
@@ -102,55 +122,6 @@ def repl():
             state = eval_state(state)
             print(state)
 
-def is_string_literal(tok):
-    # DETECTING STRING LITERALS WITH REGEXES? GOOD IDEA
-    return len(tok) >=2 and tok[0] in ["'", "\""] and tok[-1] == tok[0]
-
-def get_tok(s, depth=0):
-    tok = s.pop(0)[0]
-    return tok
-
-def parse(s):
-    # TOKENIZER IMPLEMENTED WITH SINGLE REGEX! HIGH FIVES ALL ROUND
-    s = re.findall(r"(([\'\"]).*?\2|\S+|\s+)", s)
-    token_stack = [(list, [])]
-    while len(s) > 0:
-        tok = get_tok(s)
-        if not tok.isspace():
-            new_toks = token_stack[-1][1]
-            print(": {}".format(tok))
-            if tok == "[":
-                token_stack.append((list, []))
-            elif tok == "]":
-                T, new_tok = token_stack.pop()
-                new_toks = token_stack[-1][1]
-                assert(T == list)
-                new_toks.append(new_tok)
-            elif tok == "{":
-                token_stack.append((dict, []))
-            elif tok == "}":
-                T, pairs = token_stack.pop()
-                new_toks = token_stack[-1][1]
-                assert(T == dict)
-                new_tok = {}
-                while len(pairs) > 0:
-                    key = pairs.pop(0)
-                    value = pairs.pop(0)
-                    new_tok[key] = value
-                new_toks.append(new_tok)
-            elif is_string_literal(tok):
-                new_toks.append("$"+tok[1:-1])
-            elif tok.isdigit() or tok[0] == "-" and tok[1:].isdigit():
-                new_toks.append(int(tok))
-            elif tok == ":":
-                pass
-            elif tok == "#":
-                while "\n" not in tok and len(s) > 0:
-                    tok = get_tok(s)
-            else:
-                new_toks.append(tok)
-    return token_stack[-1][1]
-
 
 class Op:
     """
@@ -171,51 +142,38 @@ ops = {}
 
 
 
-def test():
-    state0 = State([1, 2, '+', [3, 4, '+']])
-    return eval_state(state0)
-
-
-def isname(x):
-    return (
-        (x[0] == "_" or x[0].isalpha()) and
-        all([c == "_" or c.isalnum() for c in x[1:]])
-    )
-
-
 def eval_state(state):
     while len(state.code) > 0:
         item = state.code.pop(0)
         state.log("EVAL: {} ".format(item))
         if item is None:
             # null
-            state.stack.append(item)
+            state.stack_push(item)
         elif item is True:
             # true
-            state.stack.append(item)
+            state.stack_push(item)
         elif item is False:
             # false
-            state.stack.append(item)
+            state.stack_push(item)
         elif isinstance(item, list):
             # []
-            state.stack.append(item)
+            state.stack_push(item)
         elif isinstance(item, dict):
             # {}
-            state.stack.append(item)
+            state.stack_push(item)
         elif isinstance(item, int):
             # 0
-            state.stack.append(item)
+            state.stack_push(item)
         elif isinstance(item, str):
             if item[0] == "#":
                 # "#"
                 pass
             elif item == ".s":
                 # ".s"
-                state.log("-STACK: {}".format(state.stack))
-                state.log("-VARS: {}".format(state.vars))
-            elif item == "=" or item == ":=":
+                state.log("stack = {}".format(state.stack))
+                state.log("vars = {}".format(state.vars))
+            elif item == "=":
                 # "="
-                # ":="
                 keys = state.code.pop(0)
                 if isinstance(keys, list):
                     nkeys = len(keys)
@@ -227,37 +185,34 @@ def eval_state(state):
                     items = keys.items()
                 elif isinstance(keys, str):
                     key = keys
-                    value = state.stack.pop()
+                    value = state.stack_pop()
                     items = [(key, value)]
                 else:
                     raise ValueError
-                vars = state.vars
-                if item == ":=":
-                    vars = state.framestack[0].vars
                 for key, value in items:
                     if key[0] == ".":
                         # "= .x"
-                        obj = state.stack.pop()
+                        obj = state.stack_pop()
                         obj[key] = value
-                        state.stack.append(obj)
+                        state.stack_push(obj)
                     else:
-                        state.vars[key] = value
-                        state.log("{} = {}".format(key, value))
+                        state.setvar(key, value)
+                    state.log("{} = {}".format(key, value))
             elif item == "?":
                 # "?"
-                f = state.stack.pop()
-                y = state.stack.pop()
-                x = state.stack.pop()
+                f = state.stack_pop()
+                y = state.stack_pop()
+                x = state.stack_pop()
                 assert(isinstance(f, bool))
                 if f:
-                    state.stack.append(x)
+                    state.stack_push(x)
                 else:
-                    state.stack.append(y)
+                    state.stack_push(y)
             elif item == "??":
                 # "??"
-                f = state.stack.pop()
-                b = state.stack.pop()
-                a = state.stack.pop()
+                f = state.stack_pop()
+                b = state.stack_pop()
+                a = state.stack_pop()
                 assert(isinstance(f, bool))
                 if f:
                     state.call(a)
@@ -265,50 +220,40 @@ def eval_state(state):
                     state.call(b)
             elif item[0] == "$":
                 # "$x"
-                state.stack.append(item[1:])
-            elif item == "@isnil":
-                # "@isnil"
-                xs = state.stack.pop()
+                state.stack_push(item[1:])
+            elif item == "@nil":
+                # "@nil"
+                xs = state.stack_pop()
                 assert(isinstance(xs, list))
-                state.stack.append(len(xs)==0)
-            elif item == "@notnil":
-                # "@notnil"
-                xs = state.stack.pop()
-                assert(isinstance(xs, list))
-                state.stack.append(len(xs)>0)
-            elif item == "@head":
-                # "@head"
-                xs = state.stack.pop()
+                state.stack_push(len(xs)==0)
+            elif item == "@pop":
+                # "@pop"
+                xs = state.stack_pop()
                 assert(isinstance(xs, list))
                 assert(len(xs)>0)
                 head = xs[0]
-                state.stack.append(head)
-            elif item == "@tail":
-                # "@tail"
-                xs = state.stack.pop()
-                assert(isinstance(xs, list))
-                assert(len(xs)>0)
                 tail = xs[1:]
-                state.stack.append(tail)
-            elif item == "@cons":
-                # "@cons"
-                tail = state.stack.pop()
-                head = state.stack.pop()
+                state.stack_push(head)
+                state.stack_push(tail)
+            elif item == "@push":
+                # "@push"
+                tail = state.stack_pop()
+                head = state.stack_pop()
                 assert(isinstance(tail, list))
-                state.stack.append([head] + tail)
+                state.stack_push([head] + tail)
             elif item == "@":
                 # "@"
-                f = state.stack.pop()
+                f = state.stack_pop()
                 state.call(f)
             elif item == "@@":
                 # "@@"
-                f = state.stack.pop()
-                state.stack.append(f)
+                f = state.stack_pop()
+                state.stack_push(f)
                 state.call(f)
             elif item[:2] == "@@":
                 # "@@x"
                 f = state.getvar(item)
-                state.stack.append(f)
+                state.stack_push(f)
                 state.call(f)
             elif item[:1] == "@":
                 # "@x"
@@ -317,29 +262,29 @@ def eval_state(state):
             elif isname(item):
                 # "x"
                 x = state.getvar(item)
-                state.stack.append(x)
+                state.stack_push(x)
                 state.log("{}".format(x))
-            elif item == "[]":
-                # "[]"
-                x = state.stack.pop()
-                f = state.stack.pop()
-                state.stack.append(f[x])
-            elif item == "[]=":
-                # "[]="
-                y = state.stack.pop()
-                x = state.stack.pop()
-                f = state.stack.pop().copy()
+            elif item == "@get":
+                # "@get"
+                x = state.stack_pop()
+                f = state.stack_pop()
+                state.stack_push(f[x])
+            elif item == "@set":
+                # "@set"
+                y = state.stack_pop()
+                x = state.stack_pop()
+                f = state.stack_pop().copy()
                 f[x] = y
-                state.stack.append(f)
+                state.stack_push(f)
             elif item[0] == ".":
                 # ".x"
-                obj = state.stack.pop()
+                obj = state.stack_pop()
                 x = obj[item]
-                state.stack.append(x)
+                state.stack_push(x)
             elif item[0] == "..":
                 # "..x"
-                obj = state.stack.pop()
-                state.stack.append(obj)
+                obj = state.stack_pop()
+                state.stack_push(obj)
                 f = obj[item]
                 state.call(f)
             else:
@@ -355,9 +300,7 @@ def eval_state(state):
         else:
             raise ValueError("Type {} of value {} not supported".format(type(item), item))
         while len(state.code) == 0 and len(state.framestack) > 1:
-            state.framestack.pop()
-            state.depth -= 1
-            state.log("RET: {}".format(state.code))
+            state.ret()
     return state
 
 
@@ -378,9 +321,9 @@ def mk_n_op(n_op_name, n):
             #state.stack = state.stack[:-n]
             args = []
             for _ in range(n):
-                args.append(state.stack.pop())
+                args.append(state.stack_pop())
             args.reverse()
-            state.stack.append(n_op_body(*args))
+            state.stack_push(n_op_body(*args))
             return state
         return op_body
     return decorator
