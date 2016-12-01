@@ -25,13 +25,13 @@ raw = (
         @tail   [ @pop = [ h t ] : t ]
         @cons   [ @push ]
 
-        @fold   [ = [ xs f ] : [] [ xs @head f @ xs @tail f @fold ] xs @nil ?? ]
+        @fold   [ = [ xs f ] : [] [ xs @head f @ : xs @tail f @fold ] xs @nil ?? ]
         @map    [ = [ xs f ] : [ [] ] [ xs @head f @ : xs @tail f @map : @push ] xs @nil ?? ]
 
         @dip    [ = [ x f ] : f @ x ]
         @keep   [ = [ x f ] : x f @ x ]
         @bi     [ = [ x f g ] : x f @ x g @ ]
-        @cleave [ = [ x fs ] : [] [ x fs @head @ x fs @tail @cleave ] fs @nil ?? ]
+        @cleave [ = [ x fs ] : [] [ x fs @head @ x : fs @tail @cleave ] fs @nil ?? ]
 
     }
     """

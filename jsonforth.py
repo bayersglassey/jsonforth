@@ -55,13 +55,13 @@ class State:
         return self.prettyprint()
 
     def call(self, f):
-        caller = f.copy()
-        frame = Frame(caller)
+        f = f.copy()
         if len(self.framestack[-1].code) == 0:
-            self.ret()
-            self.log("TAILCALL")
-        self.framestack.append(frame)
-        self.depth += 1
+            self.log("TAILCALL: {}".format(f))
+            self.framestack[-1].code=f
+        else:
+            self.framestack.append(Frame(f))
+            self.depth += 1
 
     def ret(self):
         for key in self.framestack[-1].vars:
@@ -69,9 +69,9 @@ class State:
             if len(self.vars[key]) == 0:
                 del self.vars[key]
         self.framestack.pop()
-        self.log("RET".format())
-        self.log("stack = {}".format(self.stack))
         self.depth -= 1
+        self.log("RET: {}".format(self.code))
+        self.log("stack = {}".format(self.stack))
 
     def stack_push(self, val):
         self.stack.append(val)
@@ -241,6 +241,18 @@ def eval_state(state):
                 head = state.stack_pop()
                 assert(isinstance(tail, list))
                 state.stack_push([head] + tail)
+            elif item == "@get":
+                # "@get"
+                x = state.stack_pop()
+                f = state.stack_pop()
+                state.stack_push(f[x])
+            elif item == "@set":
+                # "@set"
+                y = state.stack_pop()
+                x = state.stack_pop()
+                f = state.stack_pop().copy()
+                f[x] = y
+                state.stack_push(f)
             elif item == "@":
                 # "@"
                 f = state.stack_pop()
@@ -263,19 +275,6 @@ def eval_state(state):
                 # "x"
                 x = state.getvar(item)
                 state.stack_push(x)
-                state.log("{}".format(x))
-            elif item == "@get":
-                # "@get"
-                x = state.stack_pop()
-                f = state.stack_pop()
-                state.stack_push(f[x])
-            elif item == "@set":
-                # "@set"
-                y = state.stack_pop()
-                x = state.stack_pop()
-                f = state.stack_pop().copy()
-                f[x] = y
-                state.stack_push(f)
             elif item[0] == ".":
                 # ".x"
                 obj = state.stack_pop()
@@ -296,9 +295,16 @@ def eval_state(state):
                 else:
                     op = ops[item]
                     state = op.body(state)
-                state.log("{}".format(state.stack[-1]))
         else:
             raise ValueError("Type {} of value {} not supported".format(type(item), item))
+
+        state.log("stack = {} ".format(state.stack))
+
+        #if len(state.stack) > 0:
+        #    state.log("tos = {} ".format(state.stack[-1]))
+        #else:
+        #    state.log("<empty stack>")
+
         while len(state.code) == 0 and len(state.framestack) > 1:
             state.ret()
     return state
