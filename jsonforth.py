@@ -1,4 +1,15 @@
 
+
+# TAILCALLS LEAVING VARS??
+# Try:  [ 1 2 3 ] [ 10 * ] @map
+# ...you end up with live vars.
+# Is it because of tailcalls?...
+# or just because we never get rid of the frame in repl (as we perhaps should)?..
+
+
+
+
+
 import json
 import re
 from decimal import Decimal
@@ -36,7 +47,10 @@ class State:
         return self.framestack[-1].code
 
     def __str__(self):
-        return str(self.stack)
+        return (
+            "vars = {}\n"
+            "stack = {}".format(self.vars, self.stack)
+        )
 
     def prettyprint(self):
         tabs = ""

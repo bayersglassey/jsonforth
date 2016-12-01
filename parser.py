@@ -74,6 +74,8 @@ def parse(s):
                 pass
             elif tok == ")":
                 pass
+            elif tok == "..":
+                pass
             elif tok == "#":
                 while "\n" not in tok and len(s) > 0:
                     tok = get_tok(s)
