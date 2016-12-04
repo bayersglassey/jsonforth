@@ -6,6 +6,8 @@ raw = (
     """
     {
 
+        @Y      [ = [ f ]  : [ f f @ ] ]
+
         @dup    [ = [ x ]  : x x ]
         @drop   [ = [ x ]  : ]
 
@@ -38,4 +40,4 @@ raw = (
     """
 )
 
-lib = parse(raw)[0]
+stdlib = parse(raw)[0]
