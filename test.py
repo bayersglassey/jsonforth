@@ -1,0 +1,80 @@
+
+from jsonforth import run, Stack
+
+class Test:
+    def __init__(self, name, enabled, raw, assert_stack):
+        self.name = name
+        self.enabled = enabled
+        self.raw = raw
+        self.assert_stack = assert_stack
+
+def run_test(test, **kwargs):
+    stack = run(test.raw, **kwargs)
+    assert stack == test.assert_stack, "Failed test: {}\nExpected stack: {}\nReturned stack: {}".format(test.name, test.assert_stack, stack)
+
+def run_tests(logging=False, **kwargs):
+    kwargs['logging'] = logging
+    tests = [
+        Test("Basic types", True,
+        """
+            0 1 -1 null true false [] {} [ ] { }
+        """, Stack(
+            0, 1, -1, None, True, False, [], {}, [], {}
+        )),
+        Test("Arithmetic", True,
+        """
+            ( 4 -- )
+            ( 1 2 + ) ( 1 2 - ) ( -1 -2 + )
+            ( 2 3 * ) ( 6 3 / ) (  1 -1 * )
+            ( true ! )
+            ( true false & ) ( true false | )
+            ( 2 1 < ) ( 2 1 >= )
+            ( 1 1 == ) ( 1 2 == ) ( 1 2 == ) ( 1 2 != )
+        """, Stack(
+            -4,
+            3, -1, -3,
+            6,  2, -1,
+            False,
+            False, True,
+            False, True,
+            True, False, False, True,
+        )),
+        Test("Basic functions", True,
+        """
+            [ -> [ .. f ]  : f f @ ] -> call
+            [ .. @pop = [ h t ]  : h ] -> head
+            [ .. @pop = [ h t ]  : t ] -> tail
+            [ -> [ xs f map ]
+
+                [ [ ] ]
+                [ : xs head @ f @  : xs tail @ f map call @  .. @push ]
+                xs @nil ??
+
+            ] -> map
+            [ 1 2 3 ] [ 10 * ] map call @
+        """, Stack(
+            [10, 20, 30]
+        )),
+        Test("Y combinator", False,
+        """
+            [ -> f  : f f @ ] = sq
+            // Y = f -> sq@(sqrt_F -> x -> f@(sq@sqrt_F)@x)
+            [ -> f  : [ = sqrt_F [ = x  : x ( sqrt_F sq @ ) f @ ] ] sq @ ] -> Y
+            [ -> [ n fact ]
+
+                [ 1 ]
+                [ n ( n 1 - fact @ ) * ]
+                n 1 <= ??
+
+            ] Y @ -> fact
+            5 fact @
+        """, Stack(
+            120
+        )),
+    ]
+    for test in tests:
+        skipped_msg = '' if test.enabled else " (SKIPPED)"
+        print("*** TEST: {}{}".format(test.name, skipped_msg))
+        if test.enabled:
+            run_test(test, **kwargs)
+

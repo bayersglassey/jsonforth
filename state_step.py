@@ -16,10 +16,12 @@ def state_step(state):
             state.stack_push(word)
         elif isinstance(word, list):
             # []
-            state.stack_push(word)
+            compiled_word = state.compile(word)
+            state.stack_push(compiled_word)
         elif isinstance(word, dict):
             # {}
-            state.stack_push(word)
+            compiled_word = state.compile(word)
+            state.stack_push(compiled_word)
         elif isinstance(word, int):
             # 0
             state.stack_push(word)
@@ -29,40 +31,32 @@ def state_step(state):
                 pass
             elif word == ".s":
                 # ".s"
-                state.log("stack = {}".format(state.stack))
-                state.log("vars = {}".format(state.vars))
-            elif word == "=":
-                # "="
+                state.log(state)
+            elif word == "->":
+                # "->"
                 keys = state.curframe.words.pop(0)
                 if isinstance(keys, list):
                     nkeys = len(keys)
-                    assert(len(state.stack) >= nkeys)
-                    values = state.stack[-nkeys:]
-                    state.stack = state.stack[:-nkeys]
+                    assert len(state.stack) >= nkeys, "{}, {}".format(len(state.stack), nkeys)
+                    values = state.stack.pop(nkeys)
                     words = zip(keys, values)
                 elif isinstance(keys, dict):
-                    words = keys.words()
+                    words = keys.items()
                 elif isinstance(keys, str):
                     key = keys
                     value = state.stack_pop()
                     words = [(key, value)]
                 else:
-                    raise ValueError
+                    raise ValueError("'->' expected a list, dict, or str. Got {}: {}".format(type(keys), keys))
                 for key, value in words:
-                    if key[0] == ".":
-                        # "= .x"
-                        obj = state.stack_pop()
-                        obj[key] = value
-                        state.stack_push(obj)
-                    else:
-                        state.setvar(key, value)
+                    state.setvar(key, value)
                     state.log("{} = {}".format(key, value))
             elif word == "?":
                 # "?"
                 cond = state.stack_pop()
                 y = state.stack_pop()
                 x = state.stack_pop()
-                assert(isinstance(cond, bool))
+                assert isinstance(cond, bool), "{}, {}".format(type(cond), cond)
                 if cond:
                     state.stack_push(x)
                 else:
@@ -72,7 +66,7 @@ def state_step(state):
                 cond = state.stack_pop()
                 b = state.stack_pop()
                 a = state.stack_pop()
-                assert(isinstance(cond, bool))
+                assert isinstance(cond, bool), "{}, {}".format(type(cond), cond)
                 if cond:
                     state.call(a)
                 else:
@@ -85,7 +79,7 @@ def state_step(state):
                 f = state.stack_pop()
                 state.call(f)
             elif word[0] == "@":
-                assert(isname(word[1:]))
+                assert isname(word[1:]), "{}".format(word[1:])
                 try:
                     f = state.getvar(word)
                 except NameError:
@@ -101,7 +95,7 @@ def state_step(state):
                 state.stack_push(x)
             elif word[0] == ".":
                 # ".x"
-                assert(isname(word[1:]))
+                assert isname(word[1:]), "{}".format(word[1:])
                 obj = state.stack_pop()
                 state.stack_push(obj)
                 f = obj[word]
@@ -117,7 +111,7 @@ def state_step(state):
         else:
             raise ValueError("Type {} of value {} not supported".format(type(word), word))
 
-        state.log("stack = {} ".format(state.stack))
+        state.log("stack: {}".format(state.stack))
 
         #if len(state.stack) > 0:
         #    state.log("tos = {} ".format(state.stack[-1]))

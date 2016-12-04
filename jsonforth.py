@@ -44,6 +44,8 @@ from ops import ops, arith_ops
 class Stack(list):
     """
     """
+    def __init__(stack, *args, **kwargs):
+        super().__init__(args)
     def __str__(stack):
         msg = ""
         first = True
@@ -55,7 +57,19 @@ class Stack(list):
             msg += str(x)
         return msg
     def __repr__(stack):
-        print("Stack({})".format(repr(super())))
+        return "Stack({})".format(stack)
+    def pop(stack, n=None):
+        if n is None:
+            return super().pop()
+        else:
+            vals = []
+            for _ in range(n):
+                vals.append(super().pop())
+            vals.reverse()
+            return vals
+    def push(stack, *vals):
+        for val in vals:
+            super().append(val)
 
 class Frame:
     """
@@ -75,6 +89,8 @@ class Var:
         var.valstack = []
     def __str__(var):
         return "{}".format(var.get())
+    def __repr__(var):
+        return "Var({})".format(str(var))
     def set(var, val):
         var.valstack[-1] = val
     def get(var):
@@ -117,8 +133,8 @@ class State:
 
     def __str__(state):
         return (
-            "vars = {}\n".format(state.vars) +
-            "stack = {}".format(state.stack)
+            "vars: {}\n".format(str(state.vars)) +
+            "stack: {}".format(str(state.stack))
         )
 
     def prettyprint(state):
@@ -175,11 +191,11 @@ class State:
 
     def getvar(state, key):
         if key in state.vars:
-            state.vars[key].get()
+            return state.vars[key].get()
         elif key in stdlib:
             return stdlib[key]
         else:
-            raise NameError
+            raise NameError("Referenced unbound variable '{}'".format(key))
 
     def setvar(state, key, value):
         if key in state.curframe.localvars:
@@ -189,31 +205,71 @@ class State:
             state.vars.setdefault(key, Var())
             state.vars[key].push(value)
 
+    def compile(state, raw, bound_vars=None):
+        if bound_vars is None:
+            bound_vars = set()
+
+        if isinstance(raw, list):
+            # []
+            cooked = []
+            for raw_item in raw:
+                cooked_item = state.compile(raw_item, bound_vars)
+                cooked.append(cooked_item)
+        elif isinstance(raw, dict):
+            # {}
+            cooked = {}
+            for raw_key, raw_value in raw.items():
+                cooked_key = raw_key
+                cooked_value = compile(state, raw_value, bound_vars)
+                cooked[cooked_key] = cooked_value
+        elif isinstance(raw, str):
+            if isname(raw):
+                # "x"
+                if not raw in bound_vars:
+                    cooked = state.getvar(raw)
+                else:
+                    cooked = raw
+            elif raw == "->":
+                # "->"
+                keys = state.curframe.words.pop(0)
+                if isinstance(keys, list):
+                    for key in keys:
+                        bound_vars.add(key)
+                elif isinstance(keys, dict):
+                    for key in keys:
+                        bound_vars.add(key)
+                elif isinstance(keys, str):
+                    key = keys
+                    bound_vars.add(key)
+                cooked = raw
+            else:
+                cooked = raw
+        else:
+            cooked = raw
+        return cooked
+
     def log(state, x):
         if state.logging:
             print("  " * state.depth + str(x))
 
 
-def test():
-    words = parse("[ 1 2 3 ] [ 10 * ] @")
-    state = State(words, logging=False)
-    state.step()
-    assert(state.stack == "")
-
-def run(*x, **kwargs):
+def run_words(*x, **kwargs):
     x = list(x)
-    return State(x, **kwargs).step()
+    state = State(x, **kwargs)
+    state.step()
+    return state.stack
 
-def run_words(x, **kwargs):
-    return State(x, **kwargs).step()
+def run(raw, **kwargs):
+    x = parse(raw)
+    return run_words(*x, **kwargs)
 
-def repl():
-    state = State()
+def repl(**kwargs):
+    state = State(**kwargs)
     loop = True
-    print("  Welcome to JSONFORTH! Enter \"bye\" to end session, or enter valid JSON.")
+    print("  Welcome to JSONFORTH! Enter \"exit\" to end session, or enter valid JSON.")
     while loop:
         raw = input("JSONFORTH> ")
-        if raw == "bye":
+        if raw == "exit":
             loop = False
         else:
             words = parse(raw)

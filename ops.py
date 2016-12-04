@@ -134,7 +134,7 @@ def op_sub(x, y): return x-y
 @mk_binop(arith_ops, '*')
 def op_mul(x, y): return x*y
 @mk_binop(arith_ops, '/')
-def op_div(x, y): return x/y
+def op_div(x, y): return int(x/y)
 @mk_binop(arith_ops, '++')
 def op_add(x, y): return x+y
 
