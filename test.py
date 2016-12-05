@@ -21,7 +21,7 @@ def run_tests(logging=False, **kwargs):
         """, Stack(
             0, 1, -1, None, True, False, [], {}, [], {}
         )),
-        Test("Arithmetic", True,
+        Test("Arithmetic & Expressions", True,
         """
             ( 4 -- )
             ( 1 2 + ) ( 1 2 - ) ( -1 -2 + )
@@ -74,6 +74,15 @@ def run_tests(logging=False, **kwargs):
             5 fact @
         """, Stack(
             120
+        )),
+        Test("Objects", True,
+        """
+            { ._new [ 0 ] } -> int
+            { ._new [ [ ] ] } -> list
+            { ._new [ "" ] } -> str
+            [ %namedtuple -> [] ] -> namedtuple
+        """, Stack(
+            
         )),
     ]
     for test in tests:

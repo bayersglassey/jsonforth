@@ -41,6 +41,11 @@ from ops import ops, arith_ops
 #  - - localvars: list uncookedname
 
 
+class Word:
+    """
+    """
+    pass
+
 class Stack(list):
     """
     """
@@ -76,9 +81,11 @@ class Frame:
     A stack frame of the interpreter.
     """
 
-    def __init__(frame, words=None):
+    def __init__(frame, words=None, stack=None, expr=False):
+        frame.stack = Stack() if stack is None else stack
         frame.words = words or []
         frame.localvars = []
+        frame.expr = expr
     def __repr__(frame):
         return "Frame({}, {})".format(frame.words, frame.localvars)
 
@@ -114,7 +121,6 @@ class State:
     """
 
     def __init__(state, words=None, logging=True):
-        state.stack = Stack()
         state.vars = {}
         state.frames = [Frame(words)]
         state.logging = logging
@@ -130,6 +136,10 @@ class State:
     @property
     def curframe(state):
         return state.frames[-1]
+
+    @property
+    def stack(state):
+        return state.curframe.stack
 
     def __str__(state):
         return (
@@ -155,14 +165,20 @@ class State:
 
     step = state_step
 
-    def call(state, f):
+    def call(state, f, expr=False):
         f = f.copy()
-        if len(state.curframe.words) == 0:
-            state.log("TAILCALL: {}".format(f))
-            state.curframe.words=f
-        else:
-            state.frames.append(Frame(f))
+        if expr:
+            new_frame = Frame(f, expr=True)
+            state.frames.append(new_frame)
             state.depth += 1
+        else:
+            if len(state.curframe.words) == 0:
+                state.log("TAILCALL: {}".format(f))
+                state.curframe.words=f
+            else:
+                new_frame = Frame(f, state.stack)
+                state.frames.append(new_frame)
+                state.depth += 1
 
     def framepop(state):
         for key in state.curframe.localvars:
@@ -172,9 +188,14 @@ class State:
         state.frames.pop()
 
     def ret(state):
+        expr = state.curframe.expr
+        expr_msg = " EXPR" if expr else ''
+        old_stack = state.stack
         state.framepop()
+        if expr:
+            state.stack.extend(old_stack)
         state.depth -= 1
-        state.log("RET: {}".format(state.curframe.words))
+        state.log("RET{}: {}".format(expr_msg, state.curframe.words))
         state.log("stack = {}".format(state.stack))
 
     def stack_push(state, val):
@@ -237,7 +258,7 @@ class State:
             cooked = {}
             for raw_key, raw_value in raw.items():
                 cooked_key = raw_key
-                cooked_value = compile(state, raw_value, bound_vars.copy())
+                cooked_value = state.compile(raw_value, bound_vars.copy())
                 cooked[cooked_key] = cooked_value
         elif isinstance(raw, str):
             if isname(raw):

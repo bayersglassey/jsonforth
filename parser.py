@@ -35,6 +35,8 @@ def parse(s):
                 new_toks.append([])
             elif tok == "{}":
                 new_toks.append({})
+            elif tok == "()":
+                new_toks.append("")
             elif tok == "[":
                 token_stack.append((list, []))
                 depth += 1
@@ -56,6 +58,16 @@ def parse(s):
                     key = pairs.pop(0)
                     value = pairs.pop(0)
                     new_tok[key] = value
+                new_toks.append(new_tok)
+                depth -= 1
+            elif tok == "(":
+                token_stack.append((tuple, []))
+                depth += 1
+            elif tok == ")":
+                T, new_tok = token_stack.pop()
+                new_toks = token_stack[-1][1]
+                assert(T == tuple)
+                new_toks.append("#expr")
                 new_toks.append(new_tok)
                 depth -= 1
             elif is_string_literal(tok):

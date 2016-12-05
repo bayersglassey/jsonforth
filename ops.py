@@ -77,10 +77,10 @@ def op_pop(state):
 @mk_op(ops, "@push")
 def op_push(state):
     # "@push"
-    tail = state.stack_pop()
+    tail = state.stack_pop().copy()
     head = state.stack_pop()
     assert(isinstance(tail, list))
-    state.stack_push([head] + tail)
+    state.stack_push(tail.insert(0, head))
 
 @mk_op(ops, "@get")
 def op_get(state):

@@ -80,6 +80,10 @@ def state_step(state):
                 # "@"
                 f = state.stack_pop()
                 state.call(f)
+            elif word == "#expr":
+                # "#expr"
+                f = state.curframe.words.pop(0)
+                state.call(f, expr=True)
             elif word[0] == "@":
                 assert isname(word[1:]), "{}".format(word[1:])
                 try:
