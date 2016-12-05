@@ -16,7 +16,9 @@ def state_step(state):
             state.stack_push(word)
         elif isinstance(word, list):
             # []
+            state.log(" RAW: {}".format(word))
             compiled_word = state.compile(word)
+            state.log(" COOKED: {}".format(compiled_word))
             state.stack_push(compiled_word)
         elif isinstance(word, dict):
             # {}
@@ -26,12 +28,12 @@ def state_step(state):
             # 0
             state.stack_push(word)
         elif isinstance(word, str):
-            if word[0] == "#":
-                # "#"
+            if word[0] == "%":
+                # "%comment"
                 pass
             elif word == ".s":
                 # ".s"
-                state.log(state)
+                state.log(state, force_logging=True)
             elif word == "->":
                 # "->"
                 keys = state.curframe.words.pop(0)

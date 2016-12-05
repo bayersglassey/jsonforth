@@ -42,8 +42,8 @@ def run_tests(logging=False, **kwargs):
         Test("Basic functions", True,
         """
             [ -> [ .. f ]  : f f @ ] -> call
-            [ .. @pop = [ h t ]  : h ] -> head
-            [ .. @pop = [ h t ]  : t ] -> tail
+            [ .. @pop -> [ h t ]  : h ] -> head
+            [ .. @pop -> [ h t ]  : t ] -> tail
             [ -> [ xs f map ]
 
                 [ [ ] ]
@@ -55,12 +55,16 @@ def run_tests(logging=False, **kwargs):
         """, Stack(
             [10, 20, 30]
         )),
-        Test("Y combinator", False,
+        Test("Y combinator", True,
         """
-            [ -> f  : f f @ ] = sq
-            // Y = f -> sq@(sqrt_F -> x -> f@(sq@sqrt_F)@x)
-            [ -> f  : [ = sqrt_F [ = x  : x ( sqrt_F sq @ ) f @ ] ] sq @ ] -> Y
-            [ -> [ n fact ]
+            [ %sq -> f  : f f @ ] -> sq
+            [ %Y -> f  :
+                [ %sqrt_F -> sqrt_F  :
+                    [ %F .. ( sqrt_F sq @ ) f @ ]
+                ]
+                sq @
+            ] -> Y
+            [ %fact -> [ n fact ]
 
                 [ 1 ]
                 [ n ( n 1 - fact @ ) * ]
@@ -74,7 +78,7 @@ def run_tests(logging=False, **kwargs):
     ]
     for test in tests:
         skipped_msg = '' if test.enabled else " (SKIPPED)"
-        print("*** TEST: {}{}".format(test.name, skipped_msg))
+        print("*** TEST: {}{}\n".format(test.name, skipped_msg))
         if test.enabled:
             run_test(test, **kwargs)
 

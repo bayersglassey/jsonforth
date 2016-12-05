@@ -212,15 +212,32 @@ class State:
         if isinstance(raw, list):
             # []
             cooked = []
-            for raw_item in raw:
-                cooked_item = state.compile(raw_item, bound_vars)
-                cooked.append(cooked_item)
+            raw = raw.copy()
+            while len(raw) > 0:
+                raw_item = raw.pop(0)
+                if raw_item == "->":
+                    # "->"
+                    cooked.append(raw_item)
+                    keys = raw.pop(0)
+                    cooked.append(keys)
+                    if isinstance(keys, list):
+                        for key in keys:
+                            bound_vars.add(key)
+                    elif isinstance(keys, dict):
+                        for key in keys:
+                            bound_vars.add(key)
+                    elif isinstance(keys, str):
+                        key = keys
+                        bound_vars.add(key)
+                else:
+                    cooked_item = state.compile(raw_item, bound_vars.copy())
+                    cooked.append(cooked_item)
         elif isinstance(raw, dict):
             # {}
             cooked = {}
             for raw_key, raw_value in raw.items():
                 cooked_key = raw_key
-                cooked_value = compile(state, raw_value, bound_vars)
+                cooked_value = compile(state, raw_value, bound_vars.copy())
                 cooked[cooked_key] = cooked_value
         elif isinstance(raw, str):
             if isname(raw):
@@ -229,27 +246,14 @@ class State:
                     cooked = state.getvar(raw)
                 else:
                     cooked = raw
-            elif raw == "->":
-                # "->"
-                keys = state.curframe.words.pop(0)
-                if isinstance(keys, list):
-                    for key in keys:
-                        bound_vars.add(key)
-                elif isinstance(keys, dict):
-                    for key in keys:
-                        bound_vars.add(key)
-                elif isinstance(keys, str):
-                    key = keys
-                    bound_vars.add(key)
-                cooked = raw
             else:
                 cooked = raw
         else:
             cooked = raw
         return cooked
 
-    def log(state, x):
-        if state.logging:
+    def log(state, x, force_logging=False):
+        if force_logging or state.logging:
             print("  " * state.depth + str(x))
 
 

@@ -76,16 +76,21 @@ def parse(s):
                 pass
             elif tok == "..":
                 pass
-            elif tok == "//":
-                while not (tok.isspace() and "\n" in tok) and len(s) > 0:
-                    tok = get_tok(s)
-            elif tok == "/*":
+            elif tok == "%":
+                tok = get_tok(s)
+                if tok.isspace():
+                    while not (tok.isspace() and "\n" in tok) and len(s) > 0:
+                        tok = get_tok(s)
+                else:
+                    # This will do weird things e.g. %"abc" will parse to the word "%\"abc\""
+                    new_toks.append("%{}".format(tok))
+            elif tok == "/%":
                 depth = 1
                 while depth > 0 and len(s) > 0:
                     tok = get_tok(s)
-                    if tok == "/*":
+                    if tok == "/%":
                         depth += 1
-                    elif tok == "*/":
+                    elif tok == "%/":
                         depth -= 1
             else:
                 new_toks.append(tok)
