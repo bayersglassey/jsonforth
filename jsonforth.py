@@ -8,10 +8,14 @@
 
 
 # data, uncooked words, cooked words.
+# data, code, programs.
+# parser produces code.
 
 
+# Right now we have "expr"s, but that should be replaced with tuples. Can the same code be used?..
+# frame.expr is a bool. It's only used by call() and ret().
 
-# parser produces uncooked words.
+
 
 # namespaces:
 #  - namespaces' keys are unqualified and values are uncooked. In the global dict they put qualified keys & cooked values.
@@ -25,6 +29,7 @@
 
 
 import json
+from copy import copy
 from decimal import Decimal
 from datetime import datetime
 from parser import parse, isname
@@ -33,18 +38,38 @@ from state_step import state_step
 from ops import ops, arith_ops
 
 # State
-#  - stack: list val
 #  - vars: dict cookedname -> Var
-#  - - valstack: list val
+#  - - valstack: list Value
 #  - frames: list Frame
+#  - - expr: bool
+#  - - stack: Stack: list Value
 #  - - words: list cookedword
 #  - - localvars: list uncookedname
+
+# Value
+#  - type: string
+#  - data: any
 
 
 class Word:
     """
     """
     pass
+
+class Value:
+    """
+    """
+    def __init__(self, type, data=None):
+        self.type = type
+        self.data = data
+    def __str__(self):
+        return "({}){}".format(self.type, self.data)
+    def __repr__(self):
+        return "({}){}".format(repr(self.type), repr(self.data))
+    def copy(self):
+        return Value(copy(self.type), copy(self.data))
+    def callable(self):
+        return self.type == "program"
 
 class Stack(list):
     """
@@ -69,8 +94,7 @@ class Stack(list):
         else:
             vals = []
             for _ in range(n):
-                vals.append(super().pop())
-            vals.reverse()
+                vals.insert(0, super().pop())
             return vals
     def push(stack, *vals):
         for val in vals:
@@ -166,17 +190,18 @@ class State:
     step = state_step
 
     def call(state, f, expr=False):
-        f = f.copy()
+        assert(f.callable())
+        program = copy(f.data)
         if expr:
-            new_frame = Frame(f, expr=True)
+            new_frame = Frame(program, expr=True)
             state.frames.append(new_frame)
             state.depth += 1
         else:
             if len(state.curframe.words) == 0:
-                state.log("TAILCALL: {}".format(f))
-                state.curframe.words=f
+                state.log("TAILCALL: {}".format(program))
+                state.curframe.words=program
             else:
-                new_frame = Frame(f, state.stack)
+                new_frame = Frame(program, state.stack)
                 state.frames.append(new_frame)
                 state.depth += 1
 
@@ -188,12 +213,14 @@ class State:
         state.frames.pop()
 
     def ret(state):
+        # !!!
         expr = state.curframe.expr
         expr_msg = " EXPR" if expr else ''
         old_stack = state.stack
         state.framepop()
         if expr:
-            state.stack.extend(old_stack)
+            # state.stack.extend(old_stack)
+            state.stack.push(Value("tuple", list(old_stack)))
         state.depth -= 1
         state.log("RET{}: {}".format(expr_msg, state.curframe.words))
         state.log("stack = {}".format(state.stack))
