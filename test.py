@@ -25,7 +25,7 @@ def run_tests(logging=False, **kwargs):
             Value('prog', []), Value('prog', []),
             Value('tuple', []), Value('tuple', []),
         )),
-        Test("Arithmetic & Expressions", True,
+        Test("Basic arithmetic", True,
         """
             4 --
             1 2 +     1 2 -     -1 -2 +
@@ -61,29 +61,75 @@ def run_tests(logging=False, **kwargs):
         """, Stack(
             Value('int', 12), Value('int', 31), Value('int', 20), Value('int', 10), Value('int', 10),
         )),
+        Test("Tuple patterns", False,
+        """
+            ( 1 2 3 ) ( 4 5 6 ) ;
+            ( x1 x2 ..xs ) ( ys.. y ) -> x1 y x2 ..xs ys..
+
+            ( 7 8 9 ) ;
+            ( ..zs.. ) -> ..zs..
+
+        """, Stack(
+            Value('int', 1), Value('int', 6), Value('int', 2), Value('int', 3), Value('int', 4), Value('int', 5),
+            Value('int', 7), Value('int', 8), Value('int', 9),
+        )),
         Test("Basic upvalues", False,
         """
             1; x -> [ x + ] 2 ; [ f ] x -> x f
         """, Stack(
             Value('int', 3),
         )),
+        Test("Basic definitions", False,
+        """
+            x dup = x x;
+            x drop = ;
+            x y swap = y x;
+            x y over = x y x;
+
+            1 2 3 drop over swap dup;
+
+            drop = 4;
+
+            drop
+
+        """, Stack(
+            Value('int', 1), Value('int', 1), Value('int', 2), Value('int', 2),
+            Value('int', 4),
+        )),
+        Test("Definitions and matching", False,
+        """
+
+            (x ..xs) pop  =  x (..xs);
+            (x ..xs) head = x;
+            (x ..xs) tail = (..xs);
+
+            (1 2) (); a b ->
+
+            (..xs) nil? =
+                (..xs) ?
+                    [ () -> true ]
+                    [ false ]
+                ;
+            ;
+
+            a nil? b nil?
+            a pop
+            a head a tail
+
+        """, Stack(
+            Value('bool', False), Value('bool', True),
+            Value('tuple', [Value('int', 1), Value('tuple', [Value('int', 2)] )] ),
+            Value('tuple', [Value('int', 1), Value('tuple', [Value('int', 2)] )] ),
+        )),
         Test("Basic functions 2", False,
         """
-            [ [f] call ] = [ [f] f ]
 
-            [ (x ..xs) pop  ] = [ x (..xs) ]
-            [ (x ..xs) head ] = [ x ]
-            [ (x ..xs) tail ] = [ (..xs) ]
+            [f] call = [f] f;
 
-            [ xs [f] [map] ->
+            [ (..xs) [f] [map] ->
 
-                xs nil?
-                [ [] ]
-                [ xs head f   xs tail [f] [map] call   push ]
-                if
-
-                xs ?:
-                    [ (x ..xs) -> ( x f   ..xs [f] [map] call ) ]
+                (..xs) ?
+                    [ (x ..xs) -> ( x f   (..xs) [f] [map] call ) ]
                     [ () -> () ]
                 ;
 
@@ -97,21 +143,21 @@ def run_tests(logging=False, **kwargs):
         Test("Y combinator", False,
         """
 
-            [ [f] sq ] = [ [f] f]
+            [f] sq = [f] f;
 
-            [ [f] Y ] = [
+            [f] Y =
                 [
-                    [sqrt_F] -> [ %F  _ [sqrt_F] sq f ]
+                    [sqrt_F] -> [ [sqrt_F] sq f ]
                 ]
                 sq
-            ]
+            ;
 
-            [ n fact fact_core ] -> [
+            n fact fact_core =
                 n 1 <=
                 [ 1 ]
                 [ n   n 1 - fact   * ]
                 if
-            ]
+            ;
 
             [fact_core] Y ; [fact] ->
 
@@ -119,6 +165,21 @@ def run_tests(logging=False, **kwargs):
 
         """, Stack(
             Value('int', 120),
+        )),
+        Test("Basic namespaces", False,
+        """
+
+        math =
+            f = 1;
+            g = 2;
+        ;
+
+        math => f;
+
+        f math.g
+
+        """, Stack(
+            Value('int', 1), Value('int', 2),
         )),
     ]
     for test in tests:
